@@ -13,9 +13,10 @@
 
 ## 安装和首次运行
 
-拉取项目后执行：
+使用 `wget` 下载管理脚本并执行：
 
 ```sh
+wget -O backup.sh https://raw.githubusercontent.com/Yeqingky/RcloneBack/main/backup.sh
 bash backup.sh
 ```
 
