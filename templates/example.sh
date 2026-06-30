@@ -62,6 +62,8 @@ fi
 printf '开始备份: %s\n' "$BACKUP_NAME"
 printf '备份目录: %s\n' "$SOURCE_DIR"
 printf '压缩文件: %s\n' "$archive_path"
+printf 'rclone 版本信息:\n'
+rclone version | sed -n '1,3p'
 
 if [ "${#exclude_args[@]}" -gt 0 ]; then
   (cd "$SOURCE_DIR" && zip -rq "$archive_path" . "${exclude_args[@]}")
@@ -69,8 +71,19 @@ else
   (cd "$SOURCE_DIR" && zip -rq "$archive_path" .)
 fi
 
+added_count=0
+modified_count=0
+deleted_count=0
+
+if rclone lsf "$RCLONE_REMOTE" --files-only --include "$archive_name" 2>/dev/null | grep -Fxq "$archive_name"; then
+  modified_count=1
+else
+  added_count=1
+fi
+
 printf '上传到远端: %s\n' "$RCLONE_REMOTE"
-rclone copy "$archive_path" "$RCLONE_REMOTE"
+printf 'rclone 上传信息:\n'
+rclone copy "$archive_path" "$RCLONE_REMOTE" --stats-one-line --stats 10s --log-level INFO
 
 printf '检查远端保留份数: %s\n' "$KEEP_COUNT"
 mapfile -t remote_files < <(
@@ -84,17 +97,17 @@ mapfile -t remote_files < <(
 remote_count="${#remote_files[@]}"
 if [ "$remote_count" -le "$KEEP_COUNT" ]; then
   printf '远端备份数量 %s，不需要删除。\n' "$remote_count"
-  printf '备份完成: %s\n' "$archive_name"
-  exit 0
+else
+  delete_count=$((remote_count - KEEP_COUNT))
+  for ((i = 0; i < delete_count; i++)); do
+    old_entry="${remote_files[$i]}"
+    old_file="${old_entry#*|}"
+    [ -n "$old_file" ] || continue
+    printf '删除远端旧备份: %s\n' "$old_file"
+    rclone deletefile "${RCLONE_REMOTE%/}/${old_file}"
+    deleted_count=$((deleted_count + 1))
+  done
 fi
 
-delete_count=$((remote_count - KEEP_COUNT))
-for ((i = 0; i < delete_count; i++)); do
-  old_entry="${remote_files[$i]}"
-  old_file="${old_entry#*|}"
-  [ -n "$old_file" ] || continue
-  printf '删除远端旧备份: %s\n' "$old_file"
-  rclone deletefile "${RCLONE_REMOTE%/}/${old_file}"
-done
-
+printf '本次变更统计: 新增 %s，修改 %s，删除 %s\n' "$added_count" "$modified_count" "$deleted_count"
 printf '备份完成: %s\n' "$archive_name"

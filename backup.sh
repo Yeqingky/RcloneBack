@@ -7,6 +7,7 @@ EXAMPLE_FILE="$BACK_DIR/example.sh"
 RAW_EXAMPLE_URL="https://raw.githubusercontent.com/Yeqingky/RcloneBack/main/templates/example.sh"
 CRON_TAG_PREFIX="# RcloneBack:"
 DEFAULT_TIMEZONE="Asia/Shanghai"
+LOG_KEEP_DAYS=30
 
 SELECTED_INDEX=0
 
@@ -437,12 +438,12 @@ validate_cron_expr() {
 add_cron_task() {
   local file="$1"
   local cron_expr="$2"
-  local tag log_name command
+  local tag log_base command
   local tmp
 
   tag="$(cron_tag_for_file "$file")"
-  log_name="$(basename "$file" .sh).log"
-  command="/bin/bash '$file' >> '$BACK_DIR/logs/$log_name' 2>&1"
+  log_base="$(basename "$file" .sh)"
+  command="/bin/bash '$file' >> '$BACK_DIR/logs/${log_base}_'\$(date +\\%Y_\\%m_\\%d)'.log' 2>&1; find '$BACK_DIR/logs' -type f -name '${log_base}_*.log' -mtime +$LOG_KEEP_DAYS -delete"
   tmp="$(mktemp)"
 
   cron_contents > "$tmp"
